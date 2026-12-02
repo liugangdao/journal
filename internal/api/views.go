@@ -2,6 +2,7 @@ package api
 
 import (
 	"math"
+	"slices"
 	"sort"
 	"time"
 
@@ -91,7 +92,20 @@ type overviewView struct {
 	Definition rules.Version   `json:"definition"`
 	Report     report          `json:"report"`
 	OpenTrades []openTradeView `json:"open_trades"`
+	// Symbols 是用过的品种，按最近使用排在前，供开仓表单做候选。
+	Symbols []string `json:"symbols"`
+	// Recent 是最近 48 小时内开仓或平仓的交易摘要，前端按本地时区界定"今日"做软提醒。
+	Recent []recentView `json:"recent"`
 }
+
+type recentView struct {
+	Symbol   string     `json:"symbol"`
+	OpenedAt time.Time  `json:"opened_at"`
+	ClosedAt *time.Time `json:"closed_at"`
+	R        *float64   `json:"r"`
+}
+
+const recentWindow = 48 * time.Hour
 
 func closedTrade(t store.Trade) stats.ClosedTrade {
 	c := stats.ClosedTrade{ID: t.ID, Side: t.Side, Entry: t.Entry, Stop: t.Stop, Qty: t.Qty, Exit: *t.Exit, High: t.High, Low: t.Low, FollowedRules: *t.FollowedRules, ClosedAt: *t.ClosedAt}
@@ -261,8 +275,8 @@ func (s snapshot) report(v store.Version) report {
 	return r
 }
 
-func (s snapshot) overview() overviewView {
-	o := overviewView{Settings: s.dump.Settings, OpenTrades: []openTradeView{}, Strategy: s.dump.Strategies[0], Version: s.current,
+func (s snapshot) overview(now time.Time) overviewView {
+	o := overviewView{Settings: s.dump.Settings, OpenTrades: []openTradeView{}, Symbols: []string{}, Recent: []recentView{}, Strategy: s.dump.Strategies[0], Version: s.current,
 		Definition: s.versionDef(s.current), Report: s.report(s.current)}
 	if len(s.dump.Trades) > 0 {
 		e := s.dump.Trades[0].Equity
@@ -274,6 +288,18 @@ func (s snapshot) overview() overviewView {
 	for _, t := range s.dump.Trades {
 		if t.Status == "open" {
 			o.OpenTrades = append(o.OpenTrades, openTradeView{tradeView: s.viewTrade(t), VersionNo: s.versions[t.VersionID].No, RiskAmount: t.Qty * math.Abs(t.Entry-t.Stop)})
+		}
+		if !slices.Contains(o.Symbols, t.Symbol) {
+			o.Symbols = append(o.Symbols, t.Symbol)
+		}
+		since := now.Add(-recentWindow)
+		if t.OpenedAt.After(since) || (t.ClosedAt != nil && t.ClosedAt.After(since)) {
+			rv := recentView{Symbol: t.Symbol, OpenedAt: t.OpenedAt, ClosedAt: t.ClosedAt}
+			if t.Status == "closed" {
+				r := stats.RMultiple(closedTrade(t))
+				rv.R = &r
+			}
+			o.Recent = append(o.Recent, rv)
 		}
 	}
 	return o

@@ -552,3 +552,39 @@ func TestEquityAPI(t *testing.T) {
 		t.Fatalf("%s %v", raw, err)
 	}
 }
+
+func TestOverviewSymbolsAndRecent(t *testing.T) {
+	st, s := setup(t)
+	closed(t, s, func(m map[string]any) { m["symbol"] = " xauusd " }, 95, "[]")
+	newTrade(t, s, func(m map[string]any) { m["symbol"] = "btcusd" })
+	newTrade(t, s, func(m map[string]any) { m["symbol"] = "XAUUSD" })
+	o := call(t, s, "GET", "/api/overview", "", 200)
+	if got := strs(o["symbols"]); !reflect.DeepEqual(got, []string{"XAUUSD", "BTCUSD"}) {
+		t.Fatalf("symbols = %v", got)
+	}
+	recent := items(o, "recent")
+	if len(recent) != 3 {
+		t.Fatalf("recent = %v", recent)
+	}
+	rs := 0
+	for _, x := range recent {
+		if r, ok := x.(map[string]any)["r"].(float64); ok {
+			rs++
+			if r != -1 {
+				t.Fatalf("closed r = %v", r)
+			}
+		}
+	}
+	if rs != 1 {
+		t.Fatalf("closed trades in recent = %d", rs)
+	}
+	// 超出 48 小时窗口的交易不进入 recent，但品种仍保留在候选里。
+	snap, err := loadSnapshot(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	later := snap.overview(time.Now().Add(72 * time.Hour))
+	if len(later.Recent) != 0 || len(later.Symbols) != 2 {
+		t.Fatalf("later = %+v %v", later.Recent, later.Symbols)
+	}
+}

@@ -312,6 +312,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .cmp-row.thin>*{opacity:.72}
 .viol-row{grid-template-columns:minmax(0,2.4fr) .6fr .8fr}
 .warnbox{font-size:14px;color:var(--warn);background:var(--warn-bg);border-radius:6px;padding:6px 9px}
+.risk-reminder{display:grid;gap:4px;border-left:2px solid var(--warn)}
 details.rulebox summary{cursor:pointer}
 details.rulebox pre{white-space:pre-wrap;font:inherit;margin:8px 0 0}
 @media (max-width:760px){

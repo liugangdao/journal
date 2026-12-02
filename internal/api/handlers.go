@@ -14,7 +14,7 @@ func (a *api) overview(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.overview())
+	writeJSON(w, http.StatusOK, s.overview(time.Now()))
 }
 
 // monthly 的月份边界由前端按浏览器时区算好传入，服务端只按时间段筛选。

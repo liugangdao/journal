@@ -248,7 +248,7 @@ function kpi(label, value, subtitle, cls = "") {
   return el("div", "panel kpi", el("small", "", label), el("b", `num ${cls}`, value), el("span", "", subtitle));
 }
 function warnings(stats) {
-  return [stats.sides.warn && "收益可能来自单边行情", stats.top_removed.warn && "收益集中在少数几笔"].filter(Boolean);
+  return [stats.sides.warn && "收益可能来自单边行情", stats.top_removed.warn && "右偏分布"].filter(Boolean);
 }
 function verdict(stats) {
   const labels = { kill: ["触发停用", "t-kill"], insufficient: ["样本不足", "t-idle"], edge: ["有优势", "t-pos"], promising: ["有苗头", "t-warn"], none: ["暂无优势", "t-neg"] };
@@ -619,7 +619,7 @@ function renderStats(strategy, detail) {
     .forEach(([label, value, cls]) => cards.append(el("div", "stat", el("small", "", label), el("b", `num ${cls || ""}`, value))));
   const checks = el("div", "checks",
     checkCard("多空分开", [[`做多 ${stats.sides.long_n} 笔`, rnum(stats.sides.long_n ? stats.sides.long_e : null)], [`做空 ${stats.sides.short_n} 笔`, rnum(stats.sides.short_n ? stats.sides.short_e : null)]], stats.sides.warn ? "收益可能来自单边行情" : "两边各至少 10 笔时检查单边收益。", stats.sides.warn),
-    checkCard("去掉最好的 5 笔", [["原期望", rnum(E)], [`剩余 ${Math.max(0, s.n - 5)} 笔`, rnum(stats.top_removed.computed ? stats.top_removed.e : null)]], !stats.top_removed.computed ? "超过 5 笔后计算。" : stats.top_removed.warn ? "收益集中在少数几笔" : "未触发收益集中警示。", stats.top_removed.warn),
+    checkCard("去掉最好的 5 笔", [["原期望", rnum(E)], [`剩余 ${Math.max(0, s.n - 5)} 笔`, rnum(stats.top_removed.computed ? stats.top_removed.e : null)]], !stats.top_removed.computed ? "超过 5 笔后计算。" : stats.top_removed.warn ? TOP_REMOVED_NOTE : "去掉最好 5 笔后均值仍为正。", stats.top_removed.warn),
     checkCard("入场 / 出场质量", [["平均最大浮盈", rnum(stats.quality.n ? stats.quality.avg_mfe : null)], ["平均最大浮亏", rnum(stats.quality.n ? -stats.quality.avg_mae : null)], ["平均利润回吐", rnum(stats.quality.n ? -stats.quality.avg_giveback : null)]], `${stats.quality.n} / ${s.n} 笔填写了最高、最低价。`),
     checkCard("停用条件", [["最近均值", rnum(stats.kill.recent_evaluated ? stats.kill.recent_mean : null)], ["最近 N 笔", v.kill_recent_n == null ? "未启用" : !stats.kill.recent_evaluated ? `不足 ${v.kill_recent_n} 笔，未判定` : stats.kill.recent_triggered ? "已触发" : "未触发"], ["最大回撤", ddfmt(s.max_drawdown_r)], ["回撤条件", v.kill_max_dd_r == null ? "未启用" : !stats.kill.dd_evaluated ? "未判定" : stats.kill.dd_triggered ? "已触发" : "未触发"]], killText(v).join("；"), stats.kill.triggered));
   const attention = el("div", "panel rows");
@@ -840,6 +840,23 @@ function checklistSummary(trade, def) {
   box.append(el("div", "sub", "开仓时记录，不可修改"));
   return box;
 }
+const DEFAULT_SYMBOLS = ["XAUUSD", "EURUSD", "BTCUSD"];
+const TOP_REMOVED_NOTE = "右偏趋势分布：去掉最好 5 笔后均值 ≤ 0（顺势策略常见特征，注意避免过早止盈或漏单）";
+// 开仓前的软提醒：只提示，不阻止保存。"今日"按浏览器本地时区界定。
+function riskReminder() {
+  const lines = [], open = overview.open_trades || [];
+  if (open.length) lines.push(`当前有 ${open.length} 笔持仓（${[...new Set(open.map(t => t.symbol))].join("、")}），注意同组品种不双开、未推保本的在途风险合计 ≤ 2R。`);
+  const today = new Date().toDateString(), isToday = at => at && new Date(at).toDateString() === today;
+  const recent = overview.recent || [];
+  const openedN = recent.filter(t => isToday(t.opened_at)).length;
+  const closed = recent.filter(t => isToday(t.closed_at) && t.r != null);
+  const todayR = closed.reduce((a, t) => a + t.r, 0), lossN = closed.filter(t => t.r <= 0).length;
+  if (openedN >= 2 || todayR <= -2 || lossN >= 2) lines.push(`今日已开 ${openedN} 笔 / 今日已实现 ${rfmt(todayR)}，按计划建议停手休息。`);
+  if (!lines.length) return null;
+  const box = el("div", "warnbox risk-reminder", ...lines.map(t => el("div", "", t)));
+  box.setAttribute("role", "status");
+  return box;
+}
 function tradeModal(mode, trade = {}, readonly = false, def = overview.definition) {
   const opening = mode === "open", closing = mode === "close";
   const hasClose = closing || trade.status === "closed";
@@ -917,7 +934,15 @@ function tradeModal(mode, trade = {}, readonly = false, def = overview.definitio
   const status = el("div", "sheet-status");
   if (!closing) {
     f.side = selectField("方向", [["long", "做多"], ["short", "做空"]], trade.side || "long");
-    grid.append(f.side.node, addField("symbol", "品种", trade.symbol, "text"),
+    const symbolNode = addField("symbol", "品种", trade.symbol, "text");
+    const list = el("datalist");
+    list.id = `${f.symbol.input.id}-list`;
+    for (const sym of [...new Set([...(overview.symbols || []), ...DEFAULT_SYMBOLS])]) { const o = el("option"); o.value = sym; list.append(o); }
+    f.symbol.input.setAttribute("list", list.id);
+    f.symbol.input.autocomplete = "off";
+    f.symbol.input.addEventListener("change", () => { f.symbol.input.value = f.symbol.input.value.trim().toUpperCase(); });
+    symbolNode.append(list);
+    grid.append(f.side.node, symbolNode,
       addField("entry", "入场价", trade.entry), addField("stop", "止损价", trade.stop));
     if (opening) grid.append(addField("key_level", keyLevelLabel("long"), ""));
     grid.append(addField("equity", "账户权益（U）", opening ? openingEquity() : trade.equity),
@@ -931,6 +956,7 @@ function tradeModal(mode, trade = {}, readonly = false, def = overview.definitio
       f.checklist = checklistForm(def, () => f.side.input.value);
       f.targetNode = addField("target", "目标价（选填）", "");
       m.body.append(
+        ...[riskReminder()].filter(Boolean),
         step(1, "交易与仓位", grid, equityWarn, calc),
         step(2, "背景与 Setup", f.checklist.vegasNode, f.phase.node, f.checklist.setupNode),
         step(3, "开仓清单", f.checklist.itemsNode),
@@ -956,8 +982,8 @@ function tradeModal(mode, trade = {}, readonly = false, def = overview.definitio
       devBox.append(f.dev[d.key].node);
     }
     m.body.append(closeGrid, devBox, verdictPreview, addField("review_note", "复盘（选填）", trade.review_note, "textarea"));
-    const more = el("details", "more", el("summary", "", "更多（选填）：持仓期间最高 / 最低价、资金费"),
-      el("div", "fgrid", addField("high", "最高价", trade.high), addField("low", "最低价", trade.low), addField("funding", "资金费（U，付出为正、收到为负）", trade.funding, "decimal", true)));
+    const more = el("details", "more", el("summary", "", "更多（选填）：持仓期间最高 / 最低价、持仓与交易成本"),
+      el("div", "fgrid", addField("high", "最高价", trade.high), addField("low", "最低价", trade.low), addField("funding", "持仓与交易成本（U，资金费 / 隔夜息 / 手续费，付出为正、收到为负）", trade.funding, "decimal", true)));
     if (readonly) more.open = true;
     m.body.append(more);
   }
