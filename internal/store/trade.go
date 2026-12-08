@@ -135,11 +135,14 @@ func validateOpen(t *Trade, def rules.Version) error {
 	if !positive(t.KeyLevel) {
 		return invalidError("请填写主要高点或主要低点的价格")
 	}
-	if !oneOf(rules.ExitPlans, t.ExitPlan) {
-		return invalidError("请选择出场计划")
+	if !oneOf(def.ExitPlans, t.ExitPlan) {
+		return invalidError("请选择本版本的出场计划")
+	}
+	if t.Target == nil && def.TargetRequired && t.ExitPlan == rules.MeasuredMove {
+		return invalidError("请填写 measured move 目标价")
 	}
 	if t.Target != nil {
-		if t.ExitPlan != "measured_move" {
+		if t.ExitPlan != rules.MeasuredMove {
 			return invalidError("只有 measured move 出场才填写目标价")
 		}
 		if !positive(*t.Target) {

@@ -6,7 +6,7 @@ package rules
 // 已写入数据库的版本与这里不一致时程序会拒绝启动。新版本的样本从零开始统计。
 var Current = Definition{
 	Name:     "Vegas 顺势",
-	Versions: []Version{version1},
+	Versions: []Version{version1, version2},
 }
 
 var version1 = Version{
@@ -72,6 +72,8 @@ Attention：有两个重要地方需要空仓：
 		}},
 		{Title: "要画的线", Points: []string{"Vegas 均线组", "通道线", "趋势线", "主要高点（或主要低点）", "回调的幅度指示"}},
 	},
+	Setups:    []string{Breakout, Pullback},
+	ExitPlans: ExitPlans,
 	Items: []Item{
 		{Key: "no_chop", Section: "背景", Label: "K 线没有反复穿越 Vegas，已有一方掌控局面", Kind: Rule},
 		{Key: "after_climax", Section: "背景", Label: "刚有一波大的突破或跌破，还没回调（高潮行情反弹会很远）", Kind: Attention},

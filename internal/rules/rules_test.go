@@ -119,19 +119,60 @@ func TestValidDeviations(t *testing.T) {
 
 func TestValidateDefinition(t *testing.T) {
 	item := Item{Key: "a", Section: "背景", Label: "A", Kind: Rule}
-	ok := Definition{Name: "x", Versions: []Version{{No: 1, Rules: "r", Items: []Item{item}}}}
+	ver := func(change func(*Version)) Version {
+		v := Version{No: 1, Rules: "r", Setups: []string{Breakout}, ExitPlans: []string{"trail"}, Items: []Item{item}}
+		if change != nil {
+			change(&v)
+		}
+		return v
+	}
+	ok := Definition{Name: "x", Versions: []Version{ver(nil)}}
 	if err := ok.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	gap := Definition{Name: "x", Versions: []Version{{No: 1}, {No: 3}}}
-	dup := Definition{Name: "x", Versions: []Version{{No: 1, Items: []Item{item, item}}}}
-	noName := Definition{Versions: []Version{{No: 1}}}
-	badSetup := Definition{Name: "x", Versions: []Version{{No: 1, Items: []Item{{Key: "b", Kind: Rule, Setup: "zz"}}}}}
+	three := ver(nil)
+	three.No = 3
+	gap := Definition{Name: "x", Versions: []Version{ver(nil), three}}
+	dup := Definition{Name: "x", Versions: []Version{ver(func(v *Version) { v.Items = []Item{item, item} })}}
+	noName := Definition{Versions: []Version{ver(nil)}}
+	badSetup := Definition{Name: "x", Versions: []Version{ver(func(v *Version) { v.Items = []Item{{Key: "b", Kind: Rule, Setup: "zz"}} })}}
+	otherSetup := Definition{Name: "x", Versions: []Version{ver(func(v *Version) { v.Items = []Item{{Key: "b", Kind: Rule, Setup: Pullback}} })}}
+	noSetups := Definition{Name: "x", Versions: []Version{ver(func(v *Version) { v.Setups = nil })}}
+	unknownSetup := Definition{Name: "x", Versions: []Version{ver(func(v *Version) { v.Setups = []string{"zz"} })}}
+	noPlans := Definition{Name: "x", Versions: []Version{ver(func(v *Version) { v.ExitPlans = nil })}}
+	unknownPlan := Definition{Name: "x", Versions: []Version{ver(func(v *Version) { v.ExitPlans = []string{"zz"} })}}
+	targetNoMM := Definition{Name: "x", Versions: []Version{ver(func(v *Version) { v.TargetRequired = true })}}
 	empty := Definition{Name: "x"}
-	for i, d := range []Definition{gap, dup, noName, badSetup, empty} {
+	for i, d := range []Definition{gap, dup, noName, badSetup, otherSetup, noSetups, unknownSetup, noPlans, unknownPlan, targetNoMM, empty} {
 		if d.Validate() == nil {
 			t.Fatalf("case %d 应报错", i)
 		}
+	}
+}
+
+func TestVersion2(t *testing.T) {
+	v2, ok := Current.Version(2)
+	if !ok || len(Current.Versions) != 2 {
+		t.Fatal("应有 v2 且为当前版本")
+	}
+	if !reflect.DeepEqual(v2.Setups, []string{RangeBreakout}) || !reflect.DeepEqual(v2.ExitPlans, []string{MeasuredMove}) || !v2.TargetRequired {
+		t.Fatalf("v2 的 Setup 或出场计划不对：%v %v %v", v2.Setups, v2.ExitPlans, v2.TargetRequired)
+	}
+	if !strings.HasPrefix(v2.Rules, "Vegas 顺势 v2：") || !strings.HasSuffix(v2.Rules, "可以手动平仓。") {
+		t.Fatal("v2 规则原文首尾不对")
+	}
+	if _, err := v2.Normalize(Breakout, Checklist{VegasDir: "long"}); err == nil {
+		t.Fatal("v2 不应接受 v1 的突破前高")
+	}
+	c, err := v2.Normalize(RangeBreakout, Checklist{VegasDir: "long"})
+	if err != nil || len(c.Checks) != len(v2.Items) {
+		t.Fatalf("v2 清单应补齐全部条目：%v %v", c, err)
+	}
+	if got := v2.Violations("long", RangeBreakout, c, nil); len(got) != len(v2.Items) {
+		t.Fatalf("全不勾应全部违规：%v", got)
+	}
+	if _, err := v1().Normalize(RangeBreakout, Checklist{VegasDir: "long"}); err == nil {
+		t.Fatal("v1 不应接受窄幅区间突破")
 	}
 }
 

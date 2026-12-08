@@ -59,7 +59,7 @@ const empty = text => el("div", "empty sub", text);
 // 开仓时判断的趋势阶段；旧交易没有记录，显示"未记录"。
 const PHASES = [["early", "前期", "趋势刚启动"], ["mid", "中期", "趋势延续中"], ["late", "后期", "趋势末端"], ["unsure", "不确定", "看不清阶段"]];
 const phaseName = p => (PHASES.find(([key]) => key === p) || [, "未记录"])[1];
-const SETUPS = [["breakout", "突破前高", "趋势明确、回调小"], ["pullback", "回调高二·低二", "回调到主要高低点"]];
+const SETUPS = [["breakout", "突破前高", "趋势明确、回调小"], ["pullback", "回调高二·低二", "回调到主要高低点"], ["range_breakout", "窄幅区间突破", "推动浪后的窄幅区间"]];
 const setupName = k => (SETUPS.find(([key]) => key === k) || [, "—"])[1];
 const EXIT_PLANS = [["trail", "移动止损", ""], ["measured_move", "measured move", "测量目标"], ["scale_out", "分仓", ""]];
 const exitPlanName = k => (EXIT_PLANS.find(([key]) => key === k) || [, "—"])[1];
@@ -785,8 +785,12 @@ function checklistForm(def, side) {
   const vegas = segPicker("1H Vegas 方向", [["long", "多", "Vegas 向上"], ["short", "空", "Vegas 向下"]], side());
   let vegasTouched = false;
   vegas.node.addEventListener("change", () => { vegasTouched = true; });
-  const setup = segPicker("Setup（必选）", SETUPS);
-  const plan = segPicker("选一种（必选）", EXIT_PLANS);
+  // 只列出本版本允许的选项，只有一个时直接选中。
+  const allowed = (all, keys) => all.filter(([key]) => keys.includes(key));
+  const only = list => list.length === 1 ? list[0][0] : "";
+  const setups = allowed(SETUPS, def.setups), plans = allowed(EXIT_PLANS, def.exit_plans);
+  const setup = segPicker(setups.length > 1 ? "Setup（必选）" : "Setup", setups, only(setups));
+  const plan = segPicker(plans.length > 1 ? "选一种（必选）" : "出场方式", plans, only(plans));
   const boxes = {};
   const groups = sectionsOf(def.items).map(g => {
     const node = el("div", "ck-card", el("div", "ck-card-h", el("b", "", g.name), g.setup ? el("span", "tag t-idle", setupName(g.setup)) : null));
@@ -891,7 +895,8 @@ function tradeModal(mode, trade = {}, readonly = false, def = overview.definitio
         if (!body.exit_plan) throw invalid("请选择出场计划", f.checklist.planNode);
         if (!f.checklist.value().vegas_dir) throw invalid("请选择 1H Vegas 方向", f.checklist.vegasNode);
         body.checklist = f.checklist.value();
-        if (body.exit_plan === "measured_move") body.target = numberOf(f.target.input, "目标价", true);
+        if (body.exit_plan === "measured_move") body.target = numberOf(f.target.input, "目标价", !def.target_required);
+        if (body.target != null && !(body.target > 0)) throw invalid("目标价必须大于 0", f.target.input);
       }
     }
     if (hasClose) {
@@ -954,7 +959,7 @@ function tradeModal(mode, trade = {}, readonly = false, def = overview.definitio
     if (opening) {
       f.phase = phasePicker();
       f.checklist = checklistForm(def, () => f.side.input.value);
-      f.targetNode = addField("target", "目标价（选填）", "");
+      f.targetNode = addField("target", def.target_required ? "目标价（必填，measured move）" : "目标价（选填）", "");
       m.body.append(
         ...[riskReminder()].filter(Boolean),
         step(1, "交易与仓位", grid, equityWarn, calc),

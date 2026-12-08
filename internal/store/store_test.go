@@ -21,9 +21,10 @@ func item(key string, kind rules.Kind, setup string) rules.Item {
 }
 
 var testItems = []rules.Item{item("a", rules.Rule, ""), item("b", rules.Rule, rules.Breakout), item("c", rules.Rule, rules.Pullback), item("z", rules.Attention, "")}
+var testSetups = []string{rules.Breakout, rules.Pullback}
 var testDevs = []rules.Deviation{{Key: "moved_stop", Label: "改止损"}, {Key: "early_exit", Label: "提前离场"}}
-var testDef = rules.Definition{Name: "测试策略", Versions: []rules.Version{{No: 1, Rules: "规则一", Items: testItems, Deviations: testDevs}}}
-var testDef2 = rules.Definition{Name: "测试策略", Versions: append(append([]rules.Version(nil), testDef.Versions...), rules.Version{No: 2, Rules: "规则二", Items: testItems, Deviations: testDevs})}
+var testDef = rules.Definition{Name: "测试策略", Versions: []rules.Version{{No: 1, Rules: "规则一", Setups: testSetups, ExitPlans: rules.ExitPlans, Items: testItems, Deviations: testDevs}}}
+var testDef2 = rules.Definition{Name: "测试策略", Versions: append(append([]rules.Version(nil), testDef.Versions...), rules.Version{No: 2, Rules: "规则二", Setups: testSetups, ExitPlans: rules.ExitPlans, Items: testItems, Deviations: testDevs})}
 
 func newStore(t *testing.T) *Store {
 	t.Helper()

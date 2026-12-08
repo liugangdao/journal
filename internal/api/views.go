@@ -215,7 +215,7 @@ func (s snapshot) report(v store.Version) report {
 		return all[i].ClosedAt.Before(*all[j].ClosedAt)
 	})
 	r := report{Edge: compute(followed, v, s.dump.Settings.MinSample), All: compute(all, v, 0).Summary,
-		Setups:     byKey(followed, rules.Setups, func(t store.Trade) string { return t.Setup }),
+		Setups:     byKey(followed, def.Setups, func(t store.Trade) string { return t.Setup }),
 		Phases:     byKey(followed, store.Phases, func(t store.Trade) string { return t.Phase }),
 		Attention:  []attentionView{},
 		Violations: []violationView{}}

@@ -21,7 +21,8 @@ import (
 
 func setup(t *testing.T) (*store.Store, *httptest.Server) {
 	t.Helper()
-	s, err := store.Open(filepath.Join(t.TempDir(), "journal.db"), rules.Current)
+	// 这些测试按 v1 的清单开仓，只装入 v1，让 v1 成为当前版本。
+	s, err := store.Open(filepath.Join(t.TempDir(), "journal.db"), rules.Definition{Name: rules.Current.Name, Versions: rules.Current.Versions[:1]})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -586,5 +587,44 @@ func TestOverviewSymbolsAndRecent(t *testing.T) {
 	later := snap.overview(time.Now().Add(72 * time.Hour))
 	if len(later.Recent) != 0 || len(later.Symbols) != 2 {
 		t.Fatalf("later = %+v %v", later.Recent, later.Symbols)
+	}
+}
+
+func TestVersion2Open(t *testing.T) {
+	s, err := store.Open(filepath.Join(t.TempDir(), "journal.db"), rules.Current)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(New(s, "t0ken", nil))
+	t.Cleanup(func() { server.Close(); s.Close() })
+	v2 := rules.Current.Versions[1]
+	body := func(change func(map[string]any)) string {
+		c := map[string]any{}
+		for _, it := range v2.Items {
+			c[it.Key] = true
+		}
+		m := map[string]any{"symbol": "xauusd", "side": "long", "entry": 100, "stop": 95, "equity": 10000, "risk_pct": 1, "qty": 0, "phase": "early",
+			"setup": rules.RangeBreakout, "key_level": 94, "exit_plan": rules.MeasuredMove, "target": 112, "checklist": map[string]any{"vegas_dir": "long", "checks": c}}
+		if change != nil {
+			change(m)
+		}
+		b, _ := json.Marshal(m)
+		return string(b)
+	}
+	def := object(call(t, server, "GET", "/api/overview", "", 200), "definition")
+	if number(def, "no") != 2 || !reflect.DeepEqual(def["setups"], []any{rules.RangeBreakout}) || def["target_required"] != true {
+		t.Fatalf("当前版本应是 v2：%v", def)
+	}
+	for _, change := range []func(map[string]any){
+		func(m map[string]any) { delete(m, "target") },
+		func(m map[string]any) { m["setup"] = rules.Breakout },
+		func(m map[string]any) { m["exit_plan"] = "trail"; delete(m, "target") },
+	} {
+		call(t, server, "POST", "/api/trades", body(change), 400)
+	}
+	tr := call(t, server, "POST", "/api/trades", body(nil), 201)
+	o := call(t, server, "GET", "/api/overview", "", 200)
+	if number(object(o, "version"), "id") != number(tr, "version_id") || len(items(tr, "violations")) != 0 {
+		t.Fatalf("v2 开仓不对：%v", tr)
 	}
 }

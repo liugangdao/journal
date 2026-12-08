@@ -16,12 +16,16 @@ const (
 )
 
 const (
-	Breakout = "breakout"
-	Pullback = "pullback"
+	Breakout      = "breakout"
+	Pullback      = "pullback"
+	RangeBreakout = "range_breakout"
 )
 
-var Setups = []string{Breakout, Pullback}
-var ExitPlans = []string{"trail", "measured_move", "scale_out"}
+const MeasuredMove = "measured_move"
+
+// Setups 和 ExitPlans 是所有版本可用的全集，每个版本在 Version.Setups、Version.ExitPlans 里选用其中一部分。
+var Setups = []string{Breakout, Pullback, RangeBreakout}
+var ExitPlans = []string{"trail", MeasuredMove, "scale_out"}
 
 // VegasDirKey 是 1H Vegas 方向与开仓方向不一致时出现在违规列表里的键。
 const VegasDirKey = "vegas_dir"
@@ -31,7 +35,7 @@ type Item struct {
 	Section string `json:"section"`
 	Label   string `json:"label"`
 	Kind    Kind   `json:"kind"`
-	Setup   string `json:"setup,omitempty"` // 空表示两类 Setup 都适用
+	Setup   string `json:"setup,omitempty"` // 空表示本版本所有 Setup 都适用
 }
 
 type Deviation struct {
@@ -50,6 +54,9 @@ type Version struct {
 	No              int            `json:"no"`
 	Rules           string         `json:"rules"`
 	Guide           []GuideSection `json:"guide"`
+	Setups          []string       `json:"setups"`          // 本版本允许的 Setup
+	ExitPlans       []string       `json:"exit_plans"`      // 本版本允许的出场计划
+	TargetRequired  bool           `json:"target_required"` // measured move 出场时必须填写目标价
 	Items           []Item         `json:"items"`
 	Deviations      []Deviation    `json:"deviations"`
 	KillRecentN     *int           `json:"kill_recent_n"`
@@ -87,6 +94,22 @@ func (d Definition) Validate() error {
 		if v.No != i+1 {
 			return fmt.Errorf("策略版本号必须从 1 连续递增，第 %d 个是 %d", i+1, v.No)
 		}
+		if len(v.Setups) == 0 || len(v.ExitPlans) == 0 {
+			return fmt.Errorf("版本 %d 至少要有一个 Setup 和一个出场计划", v.No)
+		}
+		for _, k := range v.Setups {
+			if !contains(Setups, k) {
+				return fmt.Errorf("版本 %d 的 Setup 不对：%q", v.No, k)
+			}
+		}
+		for _, k := range v.ExitPlans {
+			if !contains(ExitPlans, k) {
+				return fmt.Errorf("版本 %d 的出场计划不对：%q", v.No, k)
+			}
+		}
+		if v.TargetRequired && !contains(v.ExitPlans, MeasuredMove) {
+			return fmt.Errorf("版本 %d 要求目标价，但没有 measured move 出场", v.No)
+		}
 		for _, g := range v.Guide {
 			if strings.TrimSpace(g.Title) == "" || len(g.Points) == 0 {
 				return fmt.Errorf("版本 %d 的规则分组缺少标题或要点", v.No)
@@ -100,7 +123,7 @@ func (d Definition) Validate() error {
 			if it.Kind != Rule && it.Kind != Attention {
 				return fmt.Errorf("版本 %d 的清单项 %s 类型不对", v.No, it.Key)
 			}
-			if it.Setup != "" && !contains(Setups, it.Setup) {
+			if it.Setup != "" && !contains(v.Setups, it.Setup) {
 				return fmt.Errorf("版本 %d 的清单项 %s 的 Setup 不对", v.No, it.Key)
 			}
 			keys[it.Key] = true
@@ -126,8 +149,8 @@ func applies(it Item, setup string) bool { return it.Setup == "" || it.Setup == 
 
 // Normalize 校验清单并返回恰好包含所有适用条目的副本，缺的条目视为未勾。
 func (v Version) Normalize(setup string, c Checklist) (Checklist, error) {
-	if !contains(Setups, setup) {
-		return c, errors.New("请选择 Setup：突破前高或回调高二·低二")
+	if !contains(v.Setups, setup) {
+		return c, errors.New("请选择本版本的 Setup")
 	}
 	if c.VegasDir != "long" && c.VegasDir != "short" {
 		return c, errors.New("请选择 1H Vegas 方向")
