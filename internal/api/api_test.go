@@ -612,11 +612,12 @@ func TestVersion2Open(t *testing.T) {
 		return string(b)
 	}
 	def := object(call(t, server, "GET", "/api/overview", "", 200), "definition")
-	if number(def, "no") != 2 || !reflect.DeepEqual(def["setups"], []any{rules.RangeBreakout}) || def["target_required"] != true {
+	if number(def, "no") != 2 || !reflect.DeepEqual(def["setups"], []any{rules.RangeBreakout}) || def["target_required"] != true || def["key_level"] != "回调" {
 		t.Fatalf("当前版本应是 v2：%v", def)
 	}
 	for _, change := range []func(map[string]any){
 		func(m map[string]any) { delete(m, "target") },
+		func(m map[string]any) { delete(m, "key_level") },
 		func(m map[string]any) { m["setup"] = rules.Breakout },
 		func(m map[string]any) { m["exit_plan"] = "trail"; delete(m, "target") },
 	} {

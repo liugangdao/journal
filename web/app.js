@@ -63,7 +63,7 @@ const SETUPS = [["breakout", "突破前高", "趋势明确、回调小"], ["pull
 const setupName = k => (SETUPS.find(([key]) => key === k) || [, "—"])[1];
 const EXIT_PLANS = [["trail", "移动止损", ""], ["measured_move", "measured move", "测量目标"], ["scale_out", "分仓", ""]];
 const exitPlanName = k => (EXIT_PLANS.find(([key]) => key === k) || [, "—"])[1];
-const keyLevelLabel = side => side === "short" ? "主要高点" : "主要低点";
+const keyLevelLabel = (side, def) => `${def?.key_level || "主要"}${side === "short" ? "高点" : "低点"}`;
 // 违规项的中文名：方向不一致单独命名，其余取版本定义中的清单项和偏差。
 function violationName(def, key) {
   if (key === "vegas_dir") return "与 1H Vegas 方向相反";
@@ -834,7 +834,7 @@ function step(n, title, ...children) {
 // 开仓时记录的清单，只读展示。
 function checklistSummary(trade, def) {
   const box = el("div", "rulebox ck-summary");
-  box.append(el("div", "", `${setupName(trade.setup)} · ${phaseName(trade.phase)} · ${keyLevelLabel(trade.side)} `, num(fmt(trade.key_level, 8)), ` · 出场 ${exitPlanName(trade.exit_plan)}`, trade.target != null ? el("span", "", " · 目标 ", num(fmt(trade.target, 8))) : null),
+  box.append(el("div", "", `${setupName(trade.setup)} · ${phaseName(trade.phase)} · ${keyLevelLabel(trade.side, def)} `, num(fmt(trade.key_level, 8)), ` · 出场 ${exitPlanName(trade.exit_plan)}`, trade.target != null ? el("span", "", " · 目标 ", num(fmt(trade.target, 8))) : null),
     el("div", "", `1H Vegas：${trade.checklist.vegas_dir === "long" ? "多" : "空"}`));
   for (const it of def.items) {
     if (!(it.key in trade.checklist.checks)) continue;
@@ -885,8 +885,8 @@ function tradeModal(mode, trade = {}, readonly = false, def = overview.definitio
       if (![body.entry, body.stop, body.equity, body.risk_pct, body.qty].every(n => Number.isFinite(n) && n > 0)) throw invalid("价格、权益、风险比例和数量必须大于 0", ["entry", "stop", "equity", "risk_pct", "qty"].map(k => f[k].input).find(i => i.value.trim() && !(parseNum(i.value) > 0)) || f.entry.input);
       if (body.side === "long" ? body.stop >= body.entry : body.stop <= body.entry) throw invalid("止损必须在入场价的亏损一侧", f.stop.input);
       if (opening) {
-        body.key_level = numberOf(f.key_level.input, keyLevelLabel(body.side));
-        if (!(body.key_level > 0)) throw invalid(`${keyLevelLabel(body.side)}必须大于 0`, f.key_level.input);
+        body.key_level = numberOf(f.key_level.input, keyLevelLabel(body.side, def));
+        if (!(body.key_level > 0)) throw invalid(`${keyLevelLabel(body.side, def)}必须大于 0`, f.key_level.input);
         body.phase = f.phase.value();
         if (!body.phase) throw invalid("请选择开仓时的趋势阶段", f.phase.node);
         body.setup = f.checklist.setup();
@@ -949,7 +949,7 @@ function tradeModal(mode, trade = {}, readonly = false, def = overview.definitio
     symbolNode.append(list);
     grid.append(f.side.node, symbolNode,
       addField("entry", "入场价", trade.entry), addField("stop", "止损价", trade.stop));
-    if (opening) grid.append(addField("key_level", keyLevelLabel("long"), ""));
+    if (opening) grid.append(addField("key_level", keyLevelLabel("long", def), ""));
     grid.append(addField("equity", "账户权益（U）", opening ? openingEquity() : trade.equity),
       addField("risk_pct", "单笔风险（%）", opening ? overview.settings.risk_pct : trade.risk_pct),
       addField("qty", opening ? "实际数量（留空用建议值）" : "实际数量", trade.qty));
@@ -1014,7 +1014,7 @@ function tradeModal(mode, trade = {}, readonly = false, def = overview.definitio
       nominalValue.textContent = valid && qty > 0 ? `${fmt(qty * entry)} U` : "—";
       if (opening) {
         f.qty.input.placeholder = valid ? fmt(suggestion, 8) : "自动计算";
-        f.key_level.node.querySelector("label").textContent = `${keyLevelLabel(side)}（必填，供复盘）`;
+        f.key_level.node.querySelector("label").textContent = `${keyLevelLabel(side, def)}${def.key_level === "回调" ? "（必填，止损参考）" : "（必填，供复盘）"}`;
         f.checklist.refresh();
         f.targetNode.hidden = f.checklist.plan.value() !== "measured_move";
         // 违规也能保存，底栏和按钮文字提醒这笔会记为违规开仓。

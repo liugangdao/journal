@@ -72,6 +72,7 @@ Attention：有两个重要地方需要空仓：
 		}},
 		{Title: "要画的线", Points: []string{"Vegas 均线组", "通道线", "趋势线", "主要高点（或主要低点）", "回调的幅度指示"}},
 	},
+	KeyLevel:  "主要",
 	Setups:    []string{Breakout, Pullback},
 	ExitPlans: ExitPlans,
 	Items: []Item{

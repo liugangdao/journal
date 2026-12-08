@@ -54,6 +54,7 @@ type Version struct {
 	No              int            `json:"no"`
 	Rules           string         `json:"rules"`
 	Guide           []GuideSection `json:"guide"`
+	KeyLevel        string         `json:"key_level"`       // 开仓时记录的关键价位叫什么：主要高低点或回调高低点
 	Setups          []string       `json:"setups"`          // 本版本允许的 Setup
 	ExitPlans       []string       `json:"exit_plans"`      // 本版本允许的出场计划
 	TargetRequired  bool           `json:"target_required"` // measured move 出场时必须填写目标价

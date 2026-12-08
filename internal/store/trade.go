@@ -71,7 +71,7 @@ type Trade struct {
 	EntryReason string          `json:"entry_reason"`
 	Phase       string          `json:"phase"`
 	Setup       string          `json:"setup"`
-	KeyLevel    float64         `json:"key_level"` // 做空为主要高点，做多为主要低点
+	KeyLevel    float64         `json:"key_level"` // 做空为高点，做多为低点；v1 是主要高低点，v2 是回调高低点（止损参考）
 	ExitPlan    string          `json:"exit_plan"`
 	Target      *float64        `json:"target"`
 	Checklist   rules.Checklist `json:"checklist"`
@@ -133,7 +133,7 @@ func validateOpen(t *Trade, def rules.Version) error {
 		return invalidError("风险金额超出可计算范围")
 	}
 	if !positive(t.KeyLevel) {
-		return invalidError("请填写主要高点或主要低点的价格")
+		return invalidError("请填写" + def.KeyLevel + "高点或" + def.KeyLevel + "低点的价格")
 	}
 	if !oneOf(def.ExitPlans, t.ExitPlan) {
 		return invalidError("请选择本版本的出场计划")

@@ -31,7 +31,8 @@ var version2 = Version{
 1. 入场：在窄幅区间顺势一侧边缘外挂 stop order（边缘 + 点差 + 几个点缓冲）；
    没触发就不进场，绝不市价抢跑。
 2. 撤单：价格先突破区间另一侧，立即撤单。
-3. 止损：窄幅区间另一侧外沿，留出点差缓冲。
+3. 止损：窄幅区间另一侧外沿，即本次回调形成的最近一个低点（做空为高点），
+   留出点差缓冲；不放到推动浪起点。
 4. 区间太宽导致止损过大、2R 空间不够：说明不是窄幅区间，放弃。
 
 五、出场：measured move
@@ -68,7 +69,8 @@ var version2 = Version{
 			"价格先突破区间另一侧，立即撤单",
 		}},
 		{Title: "止损", Points: []string{
-			"窄幅区间另一侧外沿，留出点差缓冲",
+			"窄幅区间另一侧外沿，即本次回调形成的最近一个低点（做空为高点），留出点差缓冲",
+			"不放到推动浪起点：那样 1R 比推动浪还大，measured move 到不了 2R",
 			"区间太宽导致止损过大、2R 空间不够：说明不是窄幅区间，放弃",
 		}},
 		{Title: "出场：measured move", Points: []string{
@@ -84,6 +86,7 @@ var version2 = Version{
 		}},
 		{Title: "要画的线", Points: []string{"1H Vegas", "窄幅区间上下沿", "推动浪起止点", "4H 关键阻力/支撑"}},
 	},
+	KeyLevel:       "回调",
 	Setups:         []string{RangeBreakout},
 	ExitPlans:      []string{MeasuredMove},
 	TargetRequired: true,
@@ -95,7 +98,7 @@ var version2 = Version{
 		{Key: "narrow_range", Section: "Setup", Label: "窄幅区间：K 线变小、互相重叠，回撤不破推动浪中点，没有双向大 K 线", Kind: Rule},
 		{Key: "lines_drawn", Section: "画线", Label: "已画 1H Vegas、窄幅区间上下沿、推动浪起止点、4H 关键位", Kind: Rule},
 		{Key: "stop_order", Section: "入场", Label: "在窄幅区间边缘外挂 stop order 成交，没有市价追", Kind: Rule},
-		{Key: "stop_placed", Section: "止损", Label: "止损在窄幅区间另一侧外沿，留出点差缓冲", Kind: Rule},
+		{Key: "stop_placed", Section: "止损", Label: "止损在窄幅区间另一侧外沿（本次回调的最近低点 / 高点），留出点差缓冲", Kind: Rule},
 		{Key: "accept_loss", Section: "心态", Label: "止损和目标价都已挂好，这笔 1R 亏损我能接受", Kind: Rule},
 	},
 	Deviations: []Deviation{
